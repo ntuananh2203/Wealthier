@@ -80,30 +80,48 @@ export default function App() {
         debts: cloudDebts,
       }));
     });
+    const unsubSettings = syncPullFromCloud<{ id: string; openingCash?: number }>(
+      'settings',
+      (docs) => {
+        const cashDoc = docs.find((d) => d.id === 'cash');
+        if (typeof cashDoc?.openingCash === 'number') {
+          setData((prev) => ({
+            ...prev,
+            openingCash: cashDoc.openingCash!,
+          }));
+        }
+      }
+    );
 
     return () => {
       unsubTransactions();
       unsubStocks();
       unsubGold();
       unsubDebts();
+      unsubSettings();
     };
   }, []);
 
   // Re-fetch all collections from Firebase if needed (e.g. after a failed write)
   const refreshFromCloud = useCallback(async () => {
     try {
-      const [transactions, stocks, gold, debts] = await Promise.all([
+      const [transactions, stocks, gold, debts, settings] = await Promise.all([
         fetchFromCloud<Transaction>('transactions'),
         fetchFromCloud<StockHolding>('stocks'),
         fetchFromCloud<GoldHolding>('gold'),
         fetchFromCloud<DebtItem>('debts'),
+        fetchFromCloud<{ id: string; openingCash?: number }>('settings'),
       ]);
+      const cashDoc = settings.find((d) => d.id === 'cash');
       setData((prev) => ({
         ...prev,
         transactions,
         stocks,
         gold,
         debts,
+        ...(typeof cashDoc?.openingCash === 'number'
+          ? { openingCash: cashDoc.openingCash }
+          : {}),
       }));
     } catch (error) {
       console.error('Không thể tải lại dữ liệu từ Firebase:', error);
@@ -159,15 +177,24 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, [handleSyncMarket]);
 
-  const handleAdjustCash = (targetCurrentCash: number) => {
-    const txNet = data.transactions.reduce(
+  const handleAdjustCash = async (targetCurrentCash: number) => {
+    const txNet = latestDataRef.current.transactions.reduce(
       (sum, tx) => (tx.type === 'income' ? sum + tx.amount : sum - tx.amount),
       0
     );
+    const nextOpeningCash = targetCurrentCash - txNet;
     setData((prev) => ({
       ...prev,
-      openingCash: targetCurrentCash - txNet,
+      openingCash: nextOpeningCash,
     }));
+    try {
+      await syncPushToCloud('settings', {
+        id: 'cash',
+        openingCash: nextOpeningCash,
+      });
+    } catch {
+      await refreshFromCloud();
+    }
   };
 
   const handleSaveStock = async (stock: StockHolding) => {

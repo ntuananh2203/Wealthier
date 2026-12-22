@@ -9,7 +9,7 @@ import {
 } from "firebase/firestore";
 import { db } from "../firebase";
 
-export type CloudCollection = "transactions" | "stocks" | "gold" | "debts";
+export type CloudCollection = "transactions" | "stocks" | "gold" | "debts" | "settings";
 
 function sortBySyncedAtDesc<T extends { syncedAt?: string }>(items: T[]): T[] {
   return items.sort((a, b) => {
