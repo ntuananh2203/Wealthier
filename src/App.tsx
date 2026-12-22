@@ -7,7 +7,12 @@ import { Sidebar } from './components/Sidebar';
 import { TransactionModal } from './components/TransactionModal';
 import { TransactionsView } from './components/TransactionsView';
 import { syncMarketPrices } from './services/marketPrices';
-import { syncPullFromCloud, deleteFromCloud } from './services/cloudSync';
+import {
+  deleteFromCloud,
+  fetchFromCloud,
+  syncPullFromCloud,
+  syncPushToCloud,
+} from './services/cloudSync';
 import {
   DebtItem,
   FinanceData,
@@ -45,14 +50,64 @@ export default function App() {
     latestDataRef.current = data;
   }, [data]);
   useEffect(() => {
-    const unsubscribe = syncPullFromCloud("transactions", (cloudTransactions) => {
+    const unsubTransactions = syncPullFromCloud<Transaction>(
+      'transactions',
+      (cloudTransactions) => {
+        setData((prev) => ({
+          ...prev,
+          transactions: cloudTransactions,
+        }));
+      }
+    );
+    const unsubStocks = syncPullFromCloud<StockHolding>(
+      'stocks',
+      (cloudStocks) => {
+        setData((prev) => ({
+          ...prev,
+          stocks: cloudStocks,
+        }));
+      }
+    );
+    const unsubGold = syncPullFromCloud<GoldHolding>('gold', (cloudGold) => {
       setData((prev) => ({
         ...prev,
-        transactions: cloudTransactions,
+        gold: cloudGold,
+      }));
+    });
+    const unsubDebts = syncPullFromCloud<DebtItem>('debts', (cloudDebts) => {
+      setData((prev) => ({
+        ...prev,
+        debts: cloudDebts,
       }));
     });
 
-    return () => unsubscribe();
+    return () => {
+      unsubTransactions();
+      unsubStocks();
+      unsubGold();
+      unsubDebts();
+    };
+  }, []);
+
+  // Re-fetch all collections from Firebase if needed (e.g. after a failed write)
+  const refreshFromCloud = useCallback(async () => {
+    try {
+      const [transactions, stocks, gold, debts] = await Promise.all([
+        fetchFromCloud<Transaction>('transactions'),
+        fetchFromCloud<StockHolding>('stocks'),
+        fetchFromCloud<GoldHolding>('gold'),
+        fetchFromCloud<DebtItem>('debts'),
+      ]);
+      setData((prev) => ({
+        ...prev,
+        transactions,
+        stocks,
+        gold,
+        debts,
+      }));
+    } catch (error) {
+      console.error('Không thể tải lại dữ liệu từ Firebase:', error);
+    }
   }, []);
   // Sync theme class on <html>
   useEffect(() => {
@@ -115,7 +170,7 @@ export default function App() {
     }));
   };
 
-  const handleSaveStock = (stock: StockHolding) => {
+  const handleSaveStock = async (stock: StockHolding) => {
     setData((prev) => {
       const exists = prev.stocks.some((s) => s.id === stock.id);
       return {
@@ -125,6 +180,11 @@ export default function App() {
           : [stock, ...prev.stocks],
       };
     });
+    try {
+      await syncPushToCloud('stocks', stock);
+    } catch {
+      await refreshFromCloud();
+    }
   };
 
   const handleDeleteStock = async (id: string) => {
@@ -132,10 +192,14 @@ export default function App() {
       ...prev,
       stocks: prev.stocks.filter((s) => s.id !== id),
     }));
-    await deleteFromCloud("stocks", id);
+    try {
+      await deleteFromCloud('stocks', id);
+    } catch {
+      await refreshFromCloud();
+    }
   };
 
-  const handleSaveGold = (item: GoldHolding) => {
+  const handleSaveGold = async (item: GoldHolding) => {
     setData((prev) => {
       const exists = prev.gold.some((g) => g.id === item.id);
       return {
@@ -145,16 +209,26 @@ export default function App() {
           : [item, ...prev.gold],
       };
     });
+    try {
+      await syncPushToCloud('gold', item);
+    } catch {
+      await refreshFromCloud();
+    }
   };
 
-  const handleDeleteGold = (id: string) => {
+  const handleDeleteGold = async (id: string) => {
     setData((prev) => ({
       ...prev,
       gold: prev.gold.filter((g) => g.id !== id),
     }));
+    try {
+      await deleteFromCloud('gold', id);
+    } catch {
+      await refreshFromCloud();
+    }
   };
 
-  const handleSaveTransaction = (tx: Transaction) => {
+  const handleSaveTransaction = async (tx: Transaction) => {
     setData((prev) => {
       const exists = prev.transactions.some((t) => t.id === tx.id);
       return {
@@ -164,22 +238,26 @@ export default function App() {
           : [tx, ...prev.transactions],
       };
     });
+    try {
+      await syncPushToCloud('transactions', tx);
+    } catch {
+      await refreshFromCloud();
+    }
   };
-// Hàm xóa transaction
-//
 
   const handleDeleteTransaction = async (id: string) => {
-    // 1. Cập nhật state cục bộ để giao diện mất đi ngay lập tức
     setData((prev) => ({
       ...prev,
       transactions: prev.transactions.filter((t) => t.id !== id),
     }));
-
-    // 2. Gọi lệnh xóa vĩnh viễn trên Firebase Cloud
-    await deleteFromCloud("transactions", id);
+    try {
+      await deleteFromCloud('transactions', id);
+    } catch {
+      await refreshFromCloud();
+    }
   };
 
-  const handleSaveDebt = (debt: DebtItem) => {
+  const handleSaveDebt = async (debt: DebtItem) => {
     setData((prev) => {
       const exists = prev.debts.some((d) => d.id === debt.id);
       return {
@@ -189,6 +267,11 @@ export default function App() {
           : [debt, ...prev.debts],
       };
     });
+    try {
+      await syncPushToCloud('debts', debt);
+    } catch {
+      await refreshFromCloud();
+    }
   };
 
   const handleDeleteDebt = async (id: string) => {
@@ -196,18 +279,29 @@ export default function App() {
       ...prev,
       debts: prev.debts.filter((d) => d.id !== id),
     }));
-    await deleteFromCloud("debts", id);
+    try {
+      await deleteFromCloud('debts', id);
+    } catch {
+      await refreshFromCloud();
+    }
   };
 
-  const handleToggleDebtStatus = (id: string) => {
+  const handleToggleDebtStatus = async (id: string) => {
+    const target = latestDataRef.current.debts.find((d) => d.id === id);
+    if (!target) return;
+    const updated: DebtItem = {
+      ...target,
+      status: target.status === 'paid' ? 'unpaid' : 'paid',
+    };
     setData((prev) => ({
       ...prev,
-      debts: prev.debts.map((d) =>
-        d.id === id
-          ? { ...d, status: d.status === 'paid' ? 'unpaid' : 'paid' }
-          : d
-      ),
+      debts: prev.debts.map((d) => (d.id === id ? updated : d)),
     }));
+    try {
+      await syncPushToCloud('debts', updated);
+    } catch {
+      await refreshFromCloud();
+    }
   };
 
   const handleResetDemo = () => {

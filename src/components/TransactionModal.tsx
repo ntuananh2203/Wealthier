@@ -3,7 +3,6 @@ import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from '../data/seedData';
 import { Transaction, TransactionType } from '../types/finance';
 import { getTodayISO } from '../utils/financeMath';
 import { Modal } from './Modal';
-import { syncPushToCloud } from '../services/cloudSync';
 interface TransactionModalProps {
   open: boolean;
   editingTransaction: Transaction | null;
@@ -79,15 +78,8 @@ export function TransactionModal({
         amount: Math.round(numericAmount),
       };
 
-      // 2. Lưu vào state gốc của app (như cũ)
+      // 2. Save to app state (App.tsx syncs to Firebase Firestore)
       onSave(newTransaction);
-
-      // 3. Đẩy lên mây, sau 30 giây tự động kéo dữ liệu mới nhất về
-      syncPushToCloud("transactions", newTransaction, (newList) => {
-        // Nếu component cha của bạn có truyền hàm cập nhật state hoặc bạn muốn xử lý danh sách mới sau 30s tại đây:
-        // (Ví dụ: setTransactions(newList); nếu có state transactions trong phạm vi này)
-        console.log("Đã tự động nhận danh sách mới sau 30s:", newList);
-      });
       onClose();
     };
 
