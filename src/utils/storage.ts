@@ -1,8 +1,8 @@
 import { createSeedData } from '../data/seedData';
 import { FinanceData, ThemeMode } from '../types/finance';
 
-const STORAGE_KEY = 'taichinh360_finance_data_v1';
-const THEME_KEY = 'taichinh360_theme_v1';
+const STORAGE_KEY = 'Wealthier_finance_data_v1';
+const THEME_KEY = 'Wealthier_theme_v1';
 
 export function loadFinanceData(): FinanceData {
   if (typeof window === 'undefined') {
