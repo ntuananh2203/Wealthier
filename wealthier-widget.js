@@ -106,13 +106,14 @@ function writeCache(data) {
 
 async function fetchSummary() {
   try {
-    const url = `https://wealthier-1-xwbt.onrender.com/api/widget-summary?t=${Date.now()}`;
+    const separator = CONFIG.API_URL.includes("?") ? "&" : "?";
+    const url = `${CONFIG.API_URL}${separator}t=${Date.now()}`;
     const req = new Request(url);
-    req.timeoutInterval = 30;
+    req.timeoutInterval = CONFIG.TIMEOUT_SECONDS;
     req.headers = {
-      "Authorization": `Bearer ${WIDGET_TOKEN}`,
+      Authorization: `Bearer ${CONFIG.WIDGET_TOKEN}`,
       "Cache-Control": "no-cache, no-store, must-revalidate",
-      "Pragma": "no-cache"
+      Pragma: "no-cache",
     };
 
     const raw = await req.loadString();
@@ -133,11 +134,13 @@ async function fetchSummary() {
     writeCache(data);
     return { data, isCached: false, error: null };
   } catch (err) {
+    const reason = err ? String(err.message || err) : "Offline";
+    console.error(`[Wealthier Widget] Fetch failed: ${reason}`);
     const cached = readCache();
     return {
       data: cached,
       isCached: Boolean(cached),
-      error: err ? String(err.message || err) : "Offline",
+      error: reason,
     };
   }
 }
@@ -353,6 +356,14 @@ function buildWidget(result) {
   );
 
   widget.addSpacer();
+
+  if (isCached && result.error) {
+    const errNote = widget.addText(`⚠ ${result.error}`);
+    errNote.font = Font.mediumSystemFont(8);
+    errNote.textColor = COLORS.warning;
+    errNote.lineLimit = 1;
+  }
+
   return widget;
 }
 

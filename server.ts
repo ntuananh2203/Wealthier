@@ -316,12 +316,32 @@ async function startServer() {
       );
       const totalCash = openingCash + txNet;
 
+      const stockSymbols = Array.from(
+        new Set(
+          stocks
+            .map((s) => String(s.symbol || '').trim().toUpperCase())
+            .filter(Boolean)
+        )
+      ).slice(0, 30);
+
+      const stockQuoteResults = await Promise.allSettled(
+        stockSymbols.map((sym) => fetchYahooStockQuote(sym))
+      );
+      const liveStockPrices = new Map<string, number>();
+      for (const result of stockQuoteResults) {
+        if (result.status === 'fulfilled' && result.value) {
+          liveStockPrices.set(result.value.symbol, result.value.price);
+        }
+      }
+
       let totalStockCost = 0;
       let totalStockValue = 0;
       for (const s of stocks) {
         const qty = num(s.quantity);
+        const sym = String(s.symbol || '').trim().toUpperCase();
+        const currentPrice = liveStockPrices.get(sym) ?? num(s.currentPrice);
         totalStockCost += qty * num(s.avgCost);
-        totalStockValue += qty * num(s.currentPrice);
+        totalStockValue += qty * currentPrice;
       }
       const totalStockPnl = totalStockValue - totalStockCost;
       const totalStockPnlPercent = totalStockCost > 0 ? (totalStockPnl / totalStockCost) * 100 : 0;
