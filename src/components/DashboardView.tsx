@@ -92,15 +92,13 @@ export function DashboardView({
   }, [data.transactions]);
 
   const lastSyncFormatted = useMemo(() => {
-    try {
-      const dt = new Date(data.marketLastSync);
-      return dt.toLocaleTimeString('vi-VN', {
-        hour: '2-digit',
-        minute: '2-digit',
-      }) + ' · ' + dt.toLocaleDateString('vi-VN');
-    } catch {
-      return 'Vừa xong';
-    }
+    if (!data.marketLastSync) return 'Đang đồng bộ...';
+    const dt = new Date(data.marketLastSync);
+    if (Number.isNaN(dt.getTime())) return 'Vừa xong';
+    return dt.toLocaleTimeString('vi-VN', {
+      hour: '2-digit',
+      minute: '2-digit',
+    }) + ' · ' + dt.toLocaleDateString('vi-VN');
   }, [data.marketLastSync]);
 
   const handleOpenCashModal = () => {

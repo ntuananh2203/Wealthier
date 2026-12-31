@@ -81,6 +81,7 @@ export function syncPullFromCloud<T extends { id: string }>(
   return onSnapshot(
     collection(db, collectionName),
     (snapshot) => {
+      if (snapshot.metadata.fromCache) return;
       const list: T[] = [];
       snapshot.forEach((docSnap) => {
         list.push({ ...(docSnap.data() as T), id: docSnap.id });

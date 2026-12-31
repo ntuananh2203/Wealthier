@@ -14,6 +14,7 @@ interface SidebarProps {
   activeTab: NavTab;
   onSelectTab: (tab: NavTab) => void;
   netWorth: number;
+  isLoading?: boolean;
   alertDebtCount: number;
   mobileOpen: boolean;
   onCloseMobile: () => void;
@@ -35,6 +36,7 @@ export function Sidebar({
   activeTab,
   onSelectTab,
   netWorth,
+  isLoading = false,
   alertDebtCount,
   mobileOpen,
   onCloseMobile,
@@ -82,7 +84,7 @@ export function Sidebar({
                   <Icon className="w-4 h-4 shrink-0" />
                   <span>{item.label}</span>
                 </span>
-                {item.id === 'debts' && alertDebtCount > 0 && (
+                {!isLoading && item.id === 'debts' && alertDebtCount > 0 && (
                   <span
                     className={`font-mono text-xs ${
                       isActive
@@ -104,9 +106,13 @@ export function Sidebar({
           <p className="text-xs text-slate-500 dark:text-slate-400">
             Tài sản ròng hiện tại
           </p>
-          <p className="mt-1 font-mono text-sm font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
-            {formatVND(netWorth)}
-          </p>
+          {isLoading ? (
+            <div className="mt-1.5 h-5 w-28 rounded bg-slate-200 dark:bg-slate-800 animate-pulse" />
+          ) : (
+            <p className="mt-1 font-mono text-sm font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
+              {formatVND(netWorth)}
+            </p>
+          )}
         </div>
         <button
           type="button"

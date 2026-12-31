@@ -273,6 +273,13 @@ function verifyWidgetToken(req: express.Request): 'ok' | 'unconfigured' | 'unaut
 async function startServer() {
   const app = express();
 
+  app.use('/api', (_req, res, next) => {
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.set('Pragma', 'no-cache');
+    res.set('Expires', '0');
+    next();
+  });
+
   // Read-only authenticated summary endpoint for iOS Scriptable widget
   app.get('/api/widget-summary', async (req, res) => {
     const authStatus = verifyWidgetToken(req);
@@ -345,7 +352,6 @@ async function startServer() {
 
       const netWorth = totalCash + totalInvestments + totalReceivables - totalLiabilities;
 
-      res.set('Cache-Control', 'no-store');
       res.json({
         netWorth,
         totalCash,

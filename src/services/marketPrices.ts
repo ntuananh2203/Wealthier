@@ -28,7 +28,8 @@ export async function fetchLiveStockQuote(symbol: string): Promise<{
   if (clean.length < 2) return null;
   try {
     const res = await fetch(
-      `/api/stock-quote?symbol=${encodeURIComponent(clean)}`
+      `/api/stock-quote?symbol=${encodeURIComponent(clean)}`,
+      { cache: 'no-store' }
     );
     if (!res.ok) return null;
     const data = (await res.json()) as {
@@ -101,7 +102,9 @@ export async function syncMarketPrices(
 
   try {
     const query = encodeURIComponent(symbols.join(','));
-    const res = await fetch(`/api/market-prices?symbols=${query}`);
+    const res = await fetch(`/api/market-prices?symbols=${query}`, {
+      cache: 'no-store',
+    });
     if (res.ok) {
       const payload = (await res.json()) as BackendMarketResponse;
       const syncedAt = payload.fetchedAt || new Date().toISOString();

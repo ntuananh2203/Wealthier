@@ -27,15 +27,34 @@ import {
   calculateFinanceSummary,
 } from './utils/financeMath';
 import {
-  loadFinanceData,
   loadThemeMode,
   resetFinanceData,
-  saveFinanceData,
   saveThemeMode,
 } from './utils/storage';
 
+const EMPTY_FINANCE_DATA: FinanceData = {
+  openingCash: 0,
+  stocks: [],
+  gold: [],
+  transactions: [],
+  debts: [],
+  marketLastSync: '',
+  marketSource: 'simulated',
+};
+
+const REQUIRED_CLOUD_COLLECTIONS = [
+  'transactions',
+  'stocks',
+  'gold',
+  'debts',
+  'settings',
+] as const;
+
 export default function App() {
-  const [data, setData] = useState<FinanceData>(() => loadFinanceData());
+  const [data, setData] = useState<FinanceData>(EMPTY_FINANCE_DATA);
+  const [isCloudReady, setIsCloudReady] = useState(false);
+  const [cloudError, setCloudError] = useState<string | null>(null);
+  const loadedCollectionsRef = useRef<Set<string>>(new Set());
   const [theme, setTheme] = useState<ThemeMode>(() => loadThemeMode());
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -50,6 +69,19 @@ export default function App() {
     latestDataRef.current = data;
   }, [data]);
   useEffect(() => {
+    const markLoaded = (name: (typeof REQUIRED_CLOUD_COLLECTIONS)[number]) => {
+      loadedCollectionsRef.current.add(name);
+      if (loadedCollectionsRef.current.size === REQUIRED_CLOUD_COLLECTIONS.length) {
+        setCloudError(null);
+        setIsCloudReady(true);
+      }
+    };
+
+    const handleSnapshotError = (error: Error) => {
+      console.error('Lỗi tải dữ liệu live từ Firestore:', error);
+      setCloudError('Không thể đồng bộ dữ liệu trực tiếp từ máy chủ. Vui lòng kiểm tra kết nối mạng.');
+    };
+
     const unsubTransactions = syncPullFromCloud<Transaction>(
       'transactions',
       (cloudTransactions) => {
@@ -57,7 +89,9 @@ export default function App() {
           ...prev,
           transactions: cloudTransactions,
         }));
-      }
+        markLoaded('transactions');
+      },
+      handleSnapshotError
     );
     const unsubStocks = syncPullFromCloud<StockHolding>(
       'stocks',
@@ -66,20 +100,32 @@ export default function App() {
           ...prev,
           stocks: cloudStocks,
         }));
-      }
+        markLoaded('stocks');
+      },
+      handleSnapshotError
     );
-    const unsubGold = syncPullFromCloud<GoldHolding>('gold', (cloudGold) => {
-      setData((prev) => ({
-        ...prev,
-        gold: cloudGold,
-      }));
-    });
-    const unsubDebts = syncPullFromCloud<DebtItem>('debts', (cloudDebts) => {
-      setData((prev) => ({
-        ...prev,
-        debts: cloudDebts,
-      }));
-    });
+    const unsubGold = syncPullFromCloud<GoldHolding>(
+      'gold',
+      (cloudGold) => {
+        setData((prev) => ({
+          ...prev,
+          gold: cloudGold,
+        }));
+        markLoaded('gold');
+      },
+      handleSnapshotError
+    );
+    const unsubDebts = syncPullFromCloud<DebtItem>(
+      'debts',
+      (cloudDebts) => {
+        setData((prev) => ({
+          ...prev,
+          debts: cloudDebts,
+        }));
+        markLoaded('debts');
+      },
+      handleSnapshotError
+    );
     const unsubSettings = syncPullFromCloud<{ id: string; openingCash?: number }>(
       'settings',
       (docs) => {
@@ -90,7 +136,9 @@ export default function App() {
             openingCash: cashDoc.openingCash!,
           }));
         }
-      }
+        markLoaded('settings');
+      },
+      handleSnapshotError
     );
 
     return () => {
@@ -105,6 +153,7 @@ export default function App() {
   // Re-fetch all collections from Firebase if needed (e.g. after a failed write)
   const refreshFromCloud = useCallback(async () => {
     try {
+      setCloudError(null);
       const [transactions, stocks, gold, debts, settings] = await Promise.all([
         fetchFromCloud<Transaction>('transactions'),
         fetchFromCloud<StockHolding>('stocks'),
@@ -123,8 +172,11 @@ export default function App() {
           ? { openingCash: cashDoc.openingCash }
           : {}),
       }));
+      REQUIRED_CLOUD_COLLECTIONS.forEach((c) => loadedCollectionsRef.current.add(c));
+      setIsCloudReady(true);
     } catch (error) {
       console.error('Không thể tải lại dữ liệu từ Firebase:', error);
+      setCloudError('Không thể đồng bộ dữ liệu trực tiếp từ máy chủ. Vui lòng kiểm tra kết nối mạng.');
     }
   }, []);
   // Sync theme class on <html>
@@ -137,11 +189,6 @@ export default function App() {
     }
     saveThemeMode(theme);
   }, [theme]);
-
-  // Persist finance data to localStorage on every update
-  useEffect(() => {
-    saveFinanceData(data);
-  }, [data]);
 
   const summary = useMemo(() => calculateFinanceSummary(data), [data]);
   const history = useMemo(() => buildBalanceHistory(data), [data]);
@@ -166,8 +213,9 @@ export default function App() {
     }
   }, []);
 
-  // Automatically fetch real-time stock & gold prices on load and every 60 seconds
+  // Automatically fetch real-time stock & gold prices once live cloud data arrives and every 60 seconds
   useEffect(() => {
+    if (!isCloudReady) return;
     void handleSyncMarket();
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
@@ -175,7 +223,7 @@ export default function App() {
       }
     }, 60_000);
     return () => window.clearInterval(timer);
-  }, [handleSyncMarket]);
+  }, [isCloudReady, handleSyncMarket]);
 
   const handleAdjustCash = async (targetCurrentCash: number) => {
     const txNet = latestDataRef.current.transactions.reduce(
@@ -354,6 +402,7 @@ export default function App() {
         activeTab={activeTab}
         onSelectTab={setActiveTab}
         netWorth={summary.netWorth}
+        isLoading={!isCloudReady}
         alertDebtCount={summary.overdueDebtCount + summary.upcomingDebtCount}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
@@ -372,53 +421,94 @@ export default function App() {
         />
 
         <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6">
-          {activeTab === 'dashboard' && (
-            <DashboardView
-              data={data}
-              summary={summary}
-              history={history}
-              theme={theme}
-              isSyncingMarket={isSyncingMarket}
-              onSyncMarket={handleSyncMarket}
-              onAdjustCash={handleAdjustCash}
-              onToggleDebtStatus={handleToggleDebtStatus}
-              onNavigate={setActiveTab}
-            />
-          )}
+          {!isCloudReady ? (
+            <div className="space-y-6" aria-busy="true" aria-label="Đang tải dữ liệu tài chính trực tiếp">
+              {cloudError ? (
+                <div className="rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/30 p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                  <p className="text-sm text-rose-700 dark:text-rose-300">{cloudError}</p>
+                  <button
+                    type="button"
+                    onClick={() => void refreshFromCloud()}
+                    className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shrink-0"
+                  >
+                    Thử lại
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden animate-pulse">
+                    <div className="p-6 border-b border-slate-200 dark:border-slate-800 space-y-3">
+                      <div className="h-3.5 w-40 rounded bg-slate-200 dark:bg-slate-800" />
+                      <div className="h-9 w-64 rounded bg-slate-200 dark:bg-slate-800" />
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 dark:divide-slate-800">
+                      {[0, 1, 2, 3].map((i) => (
+                        <div key={i} className="p-5 space-y-2.5">
+                          <div className="h-3 w-24 rounded bg-slate-200 dark:bg-slate-800" />
+                          <div className="h-6 w-36 rounded bg-slate-200 dark:bg-slate-800" />
+                          <div className="h-3 w-28 rounded bg-slate-100 dark:bg-slate-800/70" />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 animate-pulse">
+                    <div className="lg:col-span-7 h-80 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900" />
+                    <div className="lg:col-span-5 h-80 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900" />
+                  </div>
+                </>
+              )}
+            </div>
+          ) : (
+            <>
+              {activeTab === 'dashboard' && (
+                <DashboardView
+                  data={data}
+                  summary={summary}
+                  history={history}
+                  theme={theme}
+                  isSyncingMarket={isSyncingMarket}
+                  onSyncMarket={handleSyncMarket}
+                  onAdjustCash={handleAdjustCash}
+                  onToggleDebtStatus={handleToggleDebtStatus}
+                  onNavigate={setActiveTab}
+                />
+              )}
 
-          {activeTab === 'portfolio' && (
-            <PortfolioView
-              stocks={data.stocks}
-              gold={data.gold}
-              summary={summary}
-              marketLastSync={data.marketLastSync}
-              marketSource={data.marketSource}
-              isSyncingMarket={isSyncingMarket}
-              onSyncMarket={handleSyncMarket}
-              onSaveStock={handleSaveStock}
-              onDeleteStock={handleDeleteStock}
-              onSaveGold={handleSaveGold}
-              onDeleteGold={handleDeleteGold}
-            />
-          )}
+              {activeTab === 'portfolio' && (
+                <PortfolioView
+                  stocks={data.stocks}
+                  gold={data.gold}
+                  summary={summary}
+                  marketLastSync={data.marketLastSync}
+                  marketSource={data.marketSource}
+                  isSyncingMarket={isSyncingMarket}
+                  onSyncMarket={handleSyncMarket}
+                  onSaveStock={handleSaveStock}
+                  onDeleteStock={handleDeleteStock}
+                  onSaveGold={handleSaveGold}
+                  onDeleteGold={handleDeleteGold}
+                />
+              )}
 
-          {activeTab === 'transactions' && (
-            <TransactionsView
-              transactions={data.transactions}
-              onAddTransaction={openQuickAddTransaction}
-              onEditTransaction={openEditTransaction}
-              onDeleteTransaction={handleDeleteTransaction}
-            />
-          )}
+              {activeTab === 'transactions' && (
+                <TransactionsView
+                  transactions={data.transactions}
+                  onAddTransaction={openQuickAddTransaction}
+                  onEditTransaction={openEditTransaction}
+                  onDeleteTransaction={handleDeleteTransaction}
+                />
+              )}
 
-          {activeTab === 'debts' && (
-            <DebtsView
-              debts={data.debts}
-              summary={summary}
-              onSaveDebt={handleSaveDebt}
-              onDeleteDebt={handleDeleteDebt}
-              onToggleStatus={handleToggleDebtStatus}
-            />
+              {activeTab === 'debts' && (
+                <DebtsView
+                  debts={data.debts}
+                  summary={summary}
+                  onSaveDebt={handleSaveDebt}
+                  onDeleteDebt={handleDeleteDebt}
+                  onToggleStatus={handleToggleDebtStatus}
+                />
+              )}
+            </>
           )}
         </main>
       </div>
