@@ -45,6 +45,7 @@ interface DashboardViewProps {
   history: BalanceHistoryPoint[];
   theme: ThemeMode;
   isSyncingMarket: boolean;
+  isStockPriceLoading?: boolean;
   onSyncMarket: () => void;
   onAdjustCash: (targetCurrentCash: number) => void;
   onToggleDebtStatus: (debtId: string) => void;
@@ -63,6 +64,7 @@ export function DashboardView({
   history,
   theme,
   isSyncingMarket,
+  isStockPriceLoading = false,
   onSyncMarket,
   onAdjustCash,
   onToggleDebtStatus,
@@ -167,26 +169,34 @@ export function DashboardView({
             <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
               Tổng tài sản ròng (Net Worth)
             </p>
-            <p
-              data-testid="net-worth-value"
-              className="mt-1.5 font-mono text-3xl sm:text-4xl font-semibold tracking-tight text-slate-900 dark:text-slate-50 tabular-nums"
-            >
-              {formatVND(summary.netWorth)}
-            </p>
+            {isStockPriceLoading ? (
+              <div className="mt-2 h-9 w-56 rounded bg-slate-200 dark:bg-slate-800 animate-pulse" aria-label="Đang tải giá cổ phiếu live" />
+            ) : (
+              <p
+                data-testid="net-worth-value"
+                className="mt-1.5 font-mono text-3xl sm:text-4xl font-semibold tracking-tight text-slate-900 dark:text-slate-50 tabular-nums"
+              >
+                {formatVND(summary.netWorth)}
+              </p>
+            )}
           </div>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-400">
             <span>
               Lãi/Lỗ đầu tư:{' '}
-              <strong
-                className={`font-mono font-medium ${
-                  summary.totalInvestmentPnl >= 0
-                    ? 'text-emerald-600 dark:text-emerald-400'
-                    : 'text-rose-600 dark:text-rose-400'
-                }`}
-              >
-                {formatSignedVND(summary.totalInvestmentPnl)} (
-                {formatPercent(summary.totalInvestmentPnlPercent)})
-              </strong>
+              {isStockPriceLoading ? (
+                <span className="inline-block align-middle h-3.5 w-24 rounded bg-slate-200 dark:bg-slate-800 animate-pulse" />
+              ) : (
+                <strong
+                  className={`font-mono font-medium ${
+                    summary.totalInvestmentPnl >= 0
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : 'text-rose-600 dark:text-rose-400'
+                  }`}
+                >
+                  {formatSignedVND(summary.totalInvestmentPnl)} (
+                  {formatPercent(summary.totalInvestmentPnlPercent)})
+                </strong>
+              )}
             </span>
             <span aria-hidden="true">·</span>
             <span>
@@ -218,16 +228,25 @@ export function DashboardView({
             <p className="text-xs text-slate-500 dark:text-slate-400">
               Tổng giá trị đầu tư
             </p>
-            <p
-              data-testid="total-investments-value"
-              className="mt-1.5 font-mono text-xl font-semibold text-slate-900 dark:text-slate-100 tabular-nums"
-            >
-              {formatVND(summary.totalInvestments)}
-            </p>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 font-mono">
-              Cổ phiếu {formatVND(summary.totalStockValue, true)} · Vàng{' '}
-              {formatVND(summary.totalGoldValue, true)}
-            </p>
+            {isStockPriceLoading ? (
+              <>
+                <div className="mt-2 h-6 w-32 rounded bg-slate-200 dark:bg-slate-800 animate-pulse" />
+                <div className="mt-2 h-3 w-40 rounded bg-slate-100 dark:bg-slate-800/70 animate-pulse" />
+              </>
+            ) : (
+              <>
+                <p
+                  data-testid="total-investments-value"
+                  className="mt-1.5 font-mono text-xl font-semibold text-slate-900 dark:text-slate-100 tabular-nums"
+                >
+                  {formatVND(summary.totalInvestments)}
+                </p>
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 font-mono">
+                  Cổ phiếu {formatVND(summary.totalStockValue, true)} · Vàng{' '}
+                  {formatVND(summary.totalGoldValue, true)}
+                </p>
+              </>
+            )}
           </div>
 
           <div className="p-5">

@@ -59,6 +59,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isSyncingMarket, setIsSyncingMarket] = useState(false);
+  const [isStockPriceReady, setIsStockPriceReady] = useState(false);
   const latestDataRef = useRef<FinanceData>(data);
 
   // Shared transaction modal (reachable from Header CTA and Transactions view)
@@ -210,6 +211,7 @@ export default function App() {
       }));
     } finally {
       setIsSyncingMarket(false);
+      setIsStockPriceReady(true);
     }
   }, []);
 
@@ -396,13 +398,15 @@ export default function App() {
     setTxModalOpen(true);
   };
 
+  const isAwaitingLiveStockPrices = isCloudReady && data.stocks.length > 0 && !isStockPriceReady;
+
   return (
     <div className="min-h-screen flex bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
       <Sidebar
         activeTab={activeTab}
         onSelectTab={setActiveTab}
         netWorth={summary.netWorth}
-        isLoading={!isCloudReady}
+        isLoading={!isCloudReady || isAwaitingLiveStockPrices}
         alertDebtCount={summary.overdueDebtCount + summary.upcomingDebtCount}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
@@ -467,6 +471,7 @@ export default function App() {
                   history={history}
                   theme={theme}
                   isSyncingMarket={isSyncingMarket}
+                  isStockPriceLoading={isAwaitingLiveStockPrices}
                   onSyncMarket={handleSyncMarket}
                   onAdjustCash={handleAdjustCash}
                   onToggleDebtStatus={handleToggleDebtStatus}
@@ -482,6 +487,7 @@ export default function App() {
                   marketLastSync={data.marketLastSync}
                   marketSource={data.marketSource}
                   isSyncingMarket={isSyncingMarket}
+                  isStockPriceLoading={isAwaitingLiveStockPrices}
                   onSyncMarket={handleSyncMarket}
                   onSaveStock={handleSaveStock}
                   onDeleteStock={handleDeleteStock}

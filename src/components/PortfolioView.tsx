@@ -36,6 +36,7 @@ interface PortfolioViewProps {
   marketLastSync: string;
   marketSource: 'live' | 'simulated';
   isSyncingMarket: boolean;
+  isStockPriceLoading?: boolean;
   onSyncMarket: () => void;
   onSaveStock: (stock: StockHolding) => void;
   onDeleteStock: (id: string) => void;
@@ -50,6 +51,7 @@ export function PortfolioView({
   marketLastSync,
   marketSource,
   isSyncingMarket,
+  isStockPriceLoading = false,
   onSyncMarket,
   onSaveStock,
   onDeleteStock,
@@ -245,6 +247,7 @@ export function PortfolioView({
     subTab === 'stocks'
       ? summary.totalStockPnlPercent
       : summary.totalGoldPnlPercent;
+  const hideStockLiveMetrics = subTab === 'stocks' && isStockPriceLoading;
 
   return (
     <div className="space-y-6">
@@ -326,37 +329,49 @@ export function PortfolioView({
           <p className="text-xs text-slate-500 dark:text-slate-400">
             Giá trị thị trường hiện tại
           </p>
-          <p className="mt-1.5 font-mono text-xl font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
-            {formatVND(activeMarketValue)}
-          </p>
+          {hideStockLiveMetrics ? (
+            <div className="mt-2 h-6 w-32 rounded bg-slate-200 dark:bg-slate-800 animate-pulse" aria-label="Đang tải giá cổ phiếu" />
+          ) : (
+            <p className="mt-1.5 font-mono text-xl font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
+              {formatVND(activeMarketValue)}
+            </p>
+          )}
         </div>
         <div className="p-5">
           <p className="text-xs text-slate-500 dark:text-slate-400">
             Tổng lãi / lỗ tạm tính
           </p>
-          <p
-            className={`mt-1.5 font-mono text-xl font-semibold tabular-nums ${
-              activePnl >= 0
-                ? 'text-emerald-600 dark:text-emerald-400'
-                : 'text-rose-600 dark:text-rose-400'
-            }`}
-          >
-            {formatSignedVND(activePnl)}
-          </p>
+          {hideStockLiveMetrics ? (
+            <div className="mt-2 h-6 w-28 rounded bg-slate-200 dark:bg-slate-800 animate-pulse" aria-label="Đang tải lãi lỗ cổ phiếu" />
+          ) : (
+            <p
+              className={`mt-1.5 font-mono text-xl font-semibold tabular-nums ${
+                activePnl >= 0
+                  ? 'text-emerald-600 dark:text-emerald-400'
+                  : 'text-rose-600 dark:text-rose-400'
+              }`}
+            >
+              {formatSignedVND(activePnl)}
+            </p>
+          )}
         </div>
         <div className="p-5">
           <p className="text-xs text-slate-500 dark:text-slate-400">
             Hiệu suất sinh lời (%)
           </p>
-          <p
-            className={`mt-1.5 font-mono text-xl font-semibold tabular-nums ${
-              activePnlPct >= 0
-                ? 'text-emerald-600 dark:text-emerald-400'
-                : 'text-rose-600 dark:text-rose-400'
-            }`}
-          >
-            {formatPercent(activePnlPct)}
-          </p>
+          {hideStockLiveMetrics ? (
+            <div className="mt-2 h-6 w-20 rounded bg-slate-200 dark:bg-slate-800 animate-pulse" aria-label="Đang tải hiệu suất cổ phiếu" />
+          ) : (
+            <p
+              className={`mt-1.5 font-mono text-xl font-semibold tabular-nums ${
+                activePnlPct >= 0
+                  ? 'text-emerald-600 dark:text-emerald-400'
+                  : 'text-rose-600 dark:text-rose-400'
+              }`}
+            >
+              {formatPercent(activePnlPct)}
+            </p>
+          )}
         </div>
       </section>
 
@@ -369,11 +384,16 @@ export function PortfolioView({
               : 'Danh mục vàng tích trữ'}
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 font-mono">
-            {marketSource === 'live' ? 'Nguồn trực tiếp' : 'Mô phỏng thị trường'} ·{' '}
-            {new Date(marketLastSync).toLocaleTimeString('vi-VN', {
-              hour: '2-digit',
-              minute: '2-digit',
-            })}
+            {hideStockLiveMetrics
+              ? 'Đang lấy giá live...'
+              : `${marketSource === 'live' ? 'Nguồn trực tiếp' : 'Mô phỏng thị trường'} · ${
+                  marketLastSync && !Number.isNaN(new Date(marketLastSync).getTime())
+                    ? new Date(marketLastSync).toLocaleTimeString('vi-VN', {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })
+                    : 'Đang đồng bộ...'
+                }`}
           </p>
         </div>
 
@@ -429,41 +449,63 @@ export function PortfolioView({
                           {formatVND(stock.avgCost)}
                         </td>
                         <td className="py-3.5 px-4 text-right font-mono tabular-nums">
-                          <div className="text-slate-900 dark:text-slate-100 font-medium">
-                            {formatVND(stock.currentPrice)}
-                          </div>
-                          <div
-                            className={`text-xs ${
-                              m.dayChangePercent >= 0
-                                ? 'text-emerald-600 dark:text-emerald-400'
-                                : 'text-rose-600 dark:text-rose-400'
-                            }`}
-                          >
-                            {formatPercent(m.dayChangePercent)} hôm nay
-                          </div>
+                          {isStockPriceLoading ? (
+                            <div className="inline-flex flex-col items-end gap-1.5">
+                              <span className="h-4 w-20 rounded bg-slate-200 dark:bg-slate-800 animate-pulse" />
+                              <span className="h-3 w-16 rounded bg-slate-100 dark:bg-slate-800/70 animate-pulse" />
+                            </div>
+                          ) : (
+                            <>
+                              <div className="text-slate-900 dark:text-slate-100 font-medium">
+                                {formatVND(stock.currentPrice)}
+                              </div>
+                              <div
+                                className={`text-xs ${
+                                  m.dayChangePercent >= 0
+                                    ? 'text-emerald-600 dark:text-emerald-400'
+                                    : 'text-rose-600 dark:text-rose-400'
+                                }`}
+                              >
+                                {formatPercent(m.dayChangePercent)} hôm nay
+                              </div>
+                            </>
+                          )}
                         </td>
                         <td className="py-3.5 px-4 text-right font-mono tabular-nums font-medium text-slate-900 dark:text-slate-100">
-                          {formatVND(m.marketValue)}
+                          {isStockPriceLoading ? (
+                            <span className="inline-block h-4 w-24 rounded bg-slate-200 dark:bg-slate-800 animate-pulse" />
+                          ) : (
+                            formatVND(m.marketValue)
+                          )}
                         </td>
                         <td className="py-3.5 px-4 text-right font-mono tabular-nums">
-                          <div
-                            className={`font-semibold ${
-                              m.pnl >= 0
-                                ? 'text-emerald-600 dark:text-emerald-400'
-                                : 'text-rose-600 dark:text-rose-400'
-                            }`}
-                          >
-                            {formatSignedVND(m.pnl)}
-                          </div>
-                          <div
-                            className={`text-xs ${
-                              m.pnlPercent >= 0
-                                ? 'text-emerald-600 dark:text-emerald-400'
-                                : 'text-rose-600 dark:text-rose-400'
-                            }`}
-                          >
-                            {formatPercent(m.pnlPercent)}
-                          </div>
+                          {isStockPriceLoading ? (
+                            <div className="inline-flex flex-col items-end gap-1.5">
+                              <span className="h-4 w-20 rounded bg-slate-200 dark:bg-slate-800 animate-pulse" />
+                              <span className="h-3 w-12 rounded bg-slate-100 dark:bg-slate-800/70 animate-pulse" />
+                            </div>
+                          ) : (
+                            <>
+                              <div
+                                className={`font-semibold ${
+                                  m.pnl >= 0
+                                    ? 'text-emerald-600 dark:text-emerald-400'
+                                    : 'text-rose-600 dark:text-rose-400'
+                                }`}
+                              >
+                                {formatSignedVND(m.pnl)}
+                              </div>
+                              <div
+                                className={`text-xs ${
+                                  m.pnlPercent >= 0
+                                    ? 'text-emerald-600 dark:text-emerald-400'
+                                    : 'text-rose-600 dark:text-rose-400'
+                                }`}
+                              >
+                                {formatPercent(m.pnlPercent)}
+                              </div>
+                            </>
+                          )}
                         </td>
                         <td className="py-3.5 px-6 text-right">
                           <div className="inline-flex items-center gap-1">
