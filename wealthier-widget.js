@@ -370,6 +370,8 @@ function buildWidget(result) {
 const result = await fetchSummary();
 const widget = buildWidget(result);
 
+widget.refreshAfterDate = new Date(Date.now() + 15 * 60 * 1000); // 15 phút
+
 if (config.runsInWidget) {
   Script.setWidget(widget);
 } else {
