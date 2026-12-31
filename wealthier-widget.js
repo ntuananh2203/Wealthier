@@ -106,12 +106,13 @@ function writeCache(data) {
 
 async function fetchSummary() {
   try {
-    const req = new Request(CONFIG.API_URL);
-    req.method = "GET";
-    req.timeoutInterval = CONFIG.TIMEOUT_SECONDS;
+    const url = `https://wealthier-1-xwbt.onrender.com/api/widget-summary?t=${Date.now()}`;
+    const req = new Request(url);
+    req.timeoutInterval = 30;
     req.headers = {
-      Accept: "application/json",
-      Authorization: `Bearer ${CONFIG.WIDGET_TOKEN}`,
+      "Authorization": `Bearer ${WIDGET_TOKEN}`,
+      "Cache-Control": "no-cache, no-store, must-revalidate",
+      "Pragma": "no-cache"
     };
 
     const raw = await req.loadString();
